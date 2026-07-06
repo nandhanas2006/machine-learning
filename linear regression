@@ -1,0 +1,55 @@
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+
+# 1. Load, Filter, and Train/Test Split
+X, y = fetch_california_housing(return_X_y=True)
+X, y = X[:, 2], y  # Keep only AveRooms
+mask = X < 15
+X, y = X[mask], y[mask]
+
+np.random.seed(42)
+idx = np.random.permutation(len(y))
+split = int(len(y) * 0.8)
+X_tr, X_te = X[idx[:split]], X[idx[split:]]
+y_tr, y_te = y[idx[:split]], y[idx[split:]]
+
+# 2. Method A: Gradient Descent (using z-score scaling internally)
+mu, sigma = np.mean(X_tr), np.std(X_tr)
+X_tr_s = (X_tr - mu) / sigma
+t0, t1 = 0.0, 0.0
+
+for _ in range(3000):
+    err = (t0 + t1 * X_tr_s) - y_tr
+    t0 -= 0.01 * (2 / len(y_tr)) * np.sum(err)
+    t1 -= 0.01 * (2 / len(y_tr)) * np.sum(err * X_tr_s)
+
+slope_gd, int_gd = t1 / sigma, t0 - (t1 * mu / sigma)
+
+# 3. Method B: Normal Equation
+X_mat = np.stack([np.ones(len(y_tr)), X_tr], axis=1)
+theta_ne = np.linalg.inv(X_mat.T @ X_mat) @ X_mat.T @ y_tr
+int_ne, slope_ne = theta_ne[0], theta_ne[1]
+
+# 4. Plotting Function with Built-in MSE and R² Evaluation
+plt.style.use("seaborn-v0_8-whitegrid")
+x_line = np.array([X_te.min(), X_te.max()])
+
+
+def make_plot(title, intercept, slope, color, ls="-"):
+    y_pred = intercept + slope * X_te
+    mse = np.mean((y_te - y_pred) ** 2)
+    r2 = 1 - (np.sum((y_te - y_pred) ** 2) / np.sum((y_te - np.mean(y_te)) ** 2))
+
+    plt.figure(figsize=(7, 4.5))
+    plt.scatter(X_te, y_te, color="royalblue", alpha=0.3, edgecolors="w")
+    plt.plot(x_line, intercept + slope * x_line, color=color, linestyle=ls, lw=3)
+    plt.title(f"{title}\nMSE: {mse:.4f} | R²: {r2:.4f}", fontweight="bold")
+    plt.xlabel("Average Rooms")
+    plt.ylabel("House Price")
+    plt.grid(True, linestyle="--", color="darkgray", alpha=0.5)
+
+
+make_plot("Method A: Gradient Descent", int_gd, slope_gd, "crimson")
+make_plot("Method B: Normal Equation", int_ne, slope_ne, "darkorange", "--")
+plt.show()
